@@ -1,0 +1,708 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>INAV Агент</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b1f3a">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root{
+    --bg:#0b1f3a; --card:#12294a; --line:#22406b; --text:#e8f0fb; --muted:#9fb3cf;
+    --blue:#1d6fe0; --blue2:#3b8bff; --ok:#2fbf71; --warn:#f2b233;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  body{padding:max(12px,env(safe-area-inset-top)) 12px max(24px,env(safe-area-inset-bottom))}
+  header{display:flex;align-items:center;gap:10px;margin:4px 2px 12px}
+  header img{width:36px;height:36px;border-radius:9px}
+  header h1{font-size:20px;margin:0;flex:1}
+  .count{font-size:13px;color:var(--muted);text-align:right}
+  .count b{display:block;font-size:20px;color:var(--text)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+  .card h2{font-size:15px;margin:0 0 10px;color:var(--muted);font-weight:600;letter-spacing:.2px}
+  .def{font-size:13px;color:var(--muted)}
+  .def b{display:block;color:var(--text);font-size:17px;margin-top:2px;word-break:break-word}
+  #go{display:block;width:100%;margin:14px 0 6px;padding:26px 10px;border:0;border-radius:18px;
+      background:linear-gradient(180deg,var(--blue2),var(--blue));color:#fff;font-size:26px;font-weight:800;letter-spacing:1px}
+  #go:disabled{opacity:.55}
+  #go:active{transform:scale(.99)}
+  #stage{min-height:22px;font-weight:600;margin-top:8px}
+  .barwrap{height:12px;background:#0a1830;border-radius:8px;overflow:hidden;margin-top:8px}
+  #bar{height:100%;width:0;background:var(--ok);transition:width .2s}
+  #tapbox{display:none;margin-top:12px;padding:12px;border-radius:14px;background:#0f3a73;border:1px solid var(--blue2)}
+  #tapbox p{margin:0 0 10px;font-size:14px}
+  #tap{width:100%;padding:18px;border:0;border-radius:14px;background:#fff;color:#0b1f3a;font-size:19px;font-weight:800}
+  #tapcancel{width:100%;margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:12px;background:transparent;color:var(--muted);font-size:15px}
+  ul.list{list-style:none;margin:0;padding:0}
+  ul.list li{display:flex;align-items:center;gap:10px;padding:10px 4px;border-top:1px solid var(--line)}
+  ul.list li:first-child{border-top:0}
+  .radio{width:26px;height:26px;border-radius:50%;border:2px solid var(--muted);flex:none;display:grid;place-items:center}
+  li.sel .radio{border-color:var(--blue2)}
+  li.sel .radio::after{content:"";width:14px;height:14px;border-radius:50%;background:var(--blue2)}
+  .nm{flex:1;min-width:0}
+  .nm b{display:block;font-weight:600;word-break:break-word}
+  .nm span{font-size:12px;color:var(--muted)}
+  .del{flex:none;border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:10px;padding:8px 10px;font-size:14px}
+  .add{display:block;width:100%;margin-top:10px;padding:14px;border:1px dashed var(--blue2);border-radius:12px;background:transparent;color:var(--blue2);font-size:16px;font-weight:600}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 2px;border-top:1px solid var(--line)}
+  .row:first-of-type{border-top:0}
+  .row small{display:block;color:var(--muted);font-size:12px}
+  .sw{position:relative;width:52px;height:30px;flex:none}
+  .sw input{opacity:0;width:0;height:0}
+  .sw span{position:absolute;inset:0;background:#33507a;border-radius:30px;transition:.2s}
+  .sw span::before{content:"";position:absolute;width:24px;height:24px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+  .sw input:checked+span{background:var(--blue)}
+  .sw input:checked+span::before{transform:translateX(22px)}
+  details summary{cursor:pointer;color:var(--muted);font-weight:600}
+  #log{margin-top:10px;max-height:260px;overflow:auto;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;background:#07152a;border-radius:10px;padding:8px;white-space:pre-wrap}
+  #log .err{color:var(--warn)}
+  #log .ok{color:var(--ok)}
+  .note{font-size:13px;color:var(--muted)}
+  .warnbox{background:#3a2d0a;border:1px solid var(--warn);color:#ffe2a3;border-radius:12px;padding:12px;font-size:14px;margin-bottom:12px;display:none}
+  #done{position:fixed;inset:0;background:rgba(5,12,25,.75);display:none;place-items:center;z-index:9}
+  #done .box{background:var(--card);border:2px solid var(--ok);border-radius:22px;padding:28px 22px;width:min(88vw,360px);text-align:center}
+  #done .big{font-size:40px;font-weight:900;color:var(--ok)}
+  #done p{color:var(--muted);margin:8px 0 18px}
+  #done button{width:100%;padding:16px;border:0;border-radius:14px;background:var(--blue);color:#fff;font-size:18px;font-weight:700}
+  input[type=file]{display:none}
+</style>
+</head>
+<body>
+<header>
+  <img src="icon-192.png" alt="">
+  <h1>INAV Агент</h1>
+  <div class="count">прошито<b id="count">0</b></div>
+</header>
+
+<div class="warnbox" id="nousb">
+  WebUSB недоступний. Відкрий цю сторінку в <b>Google Chrome на Android</b> за адресою <b>https://…</b>
+  (не з файлу і не у вбудованому переглядачі іншого застосунку).
+</div>
+
+<div class="card">
+  <div class="def">Прошивка за замовчуванням<b id="defname">—</b></div>
+  <div class="def" style="margin-top:8px">OSD-шрифт<b id="deffont">—</b></div>
+  <button id="go">ПРОШИТИ</button>
+  <div id="stage">Підключи FC через OTG і натисни «Прошити».</div>
+  <div class="barwrap"><div id="bar"></div></div>
+  <div id="tapbox">
+    <p id="taptext"></p>
+    <button id="tap">Дозволити доступ</button>
+    <button id="tapcancel">Скасувати прошивку</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Прошивки (торкнись, щоб зробити основною)</h2>
+  <ul class="list" id="fwlist"></ul>
+  <button class="add" id="addfw">+ Додати прошивку (.hex / .bin)</button>
+  <input type="file" id="fwfile" accept=".hex,.bin,application/octet-stream,text/plain" multiple>
+</div>
+
+<div class="card">
+  <h2>OSD-шрифти</h2>
+  <ul class="list" id="fontlist"></ul>
+  <button class="add" id="addfont">+ Додати шрифт (.mcm)</button>
+  <input type="file" id="fontfile" accept=".mcm,text/plain" multiple>
+</div>
+
+<div class="card">
+  <h2>Налаштування</h2>
+  <label class="row"><div>Завантажувати OSD-шрифт після прошивки</div><span class="sw"><input type="checkbox" id="optfont"><span></span></span></label>
+  <label class="row"><div>Повне стирання чипа<small>Стирає всю флеш, налаштування FC теж. Вимкнено — стираються лише сектори під прошивку.</small></div><span class="sw"><input type="checkbox" id="opterase"><span></span></span></label>
+  <label class="row"><div>Автостарт при підключенні<small>Прошиває одразу, коли під'єднано плату, до якої вже є дозвіл.</small></div><span class="sw"><input type="checkbox" id="optauto"><span></span></span></label>
+  <div class="row"><div>Лічильник прошитих плат</div><button class="del" id="resetcount">Скинути</button></div>
+</div>
+
+<div class="card">
+  <details><summary>Журнал</summary><div id="log"></div></details>
+  <p class="note">Порада: якщо плата вже в DFU (затиснута кнопка BOOT під час підключення), застосунок одразу шиє, без перезапуску.</p>
+</div>
+
+<div id="done"><div class="box"><div class="big">Готово</div><p id="donetext"></p><button id="doneok">OK</button></div></div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const VID = 0x0483, PID_DFU = 0xDF11;
+const isDfu = d => d.vendorId === VID && d.productId === PID_DFU;
+const isVcp = d => d.vendorId === VID && d.productId !== PID_DFU;
+const fmtSize = n => n >= 1048576 ? (n/1048576).toFixed(2)+' МБ' : (n/1024).toFixed(0)+' КБ';
+
+/* ---------------- журнал / прогрес ---------------- */
+function log(msg, cls){
+  const d = $('#log'), line = document.createElement('div');
+  line.textContent = new Date().toLocaleTimeString('uk-UA') + '  ' + msg;
+  if (cls) line.className = cls;
+  d.appendChild(line); d.scrollTop = d.scrollHeight;
+  console.log('[agent]', msg);
+}
+const stage = t => { $('#stage').textContent = t; };
+const progress = f => { $('#bar').style.width = Math.max(0, Math.min(1, f))*100 + '%'; };
+
+/* ---------------- налаштування ---------------- */
+const S = {
+  get(k, def){ try{ const v = localStorage.getItem('ia.'+k); return v === null ? def : JSON.parse(v); }catch(e){ return def; } },
+  set(k, v){ try{ localStorage.setItem('ia.'+k, JSON.stringify(v)); }catch(e){} }
+};
+
+/* ---------------- IndexedDB (копії файлів) ---------------- */
+let db;
+function dbOpen(){
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('inav-agent', 1);
+    r.onupgradeneeded = () => {
+      r.result.createObjectStore('fw', {keyPath:'id', autoIncrement:true});
+      r.result.createObjectStore('font', {keyPath:'id', autoIncrement:true});
+    };
+    r.onsuccess = () => { db = r.result; res(); };
+    r.onerror = () => rej(r.error);
+  });
+}
+function dbReq(store, mode, op){
+  return new Promise((res, rej) => {
+    const t = db.transaction(store, mode), r = op(t.objectStore(store));
+    t.oncomplete = () => res(r.result);
+    t.onerror = t.onabort = () => rej(t.error || r.error);
+  });
+}
+const dbAll = s => dbReq(s, 'readonly', st => st.getAll());
+const dbGet = (s, id) => dbReq(s, 'readonly', st => st.get(id));
+const dbAdd = (s, o) => dbReq(s, 'readwrite', st => st.add(o));
+const dbDel = (s, id) => dbReq(s, 'readwrite', st => st.delete(id));
+
+/* ---------------- розбір прошивки ---------------- */
+function parseHex(text){
+  let base = 0, cur = null; const segs = [];
+  const lines = text.split(/\r?\n/);
+  for (let n = 0; n < lines.length; n++){
+    const line = lines[n].trim();
+    if (!line) continue;
+    if (line[0] !== ':') throw new Error('HEX: рядок '+(n+1)+' не починається з «:»');
+    const hex = line.slice(1);
+    if (hex.length % 2) throw new Error('HEX: пошкоджений рядок '+(n+1));
+    const b = new Uint8Array(hex.length/2);
+    for (let i = 0; i < b.length; i++) b[i] = parseInt(hex.substr(i*2, 2), 16);
+    const len = b[0], off = (b[1]<<8)|b[2], type = b[3];
+    if (b.length !== len + 5) throw new Error('HEX: невірна довжина в рядку '+(n+1));
+    let sum = 0; for (const x of b) sum = (sum + x) & 0xff;
+    if (sum !== 0) throw new Error('HEX: помилка контрольної суми в рядку '+(n+1));
+    if (type === 0){
+      const addr = (base + off) >>> 0, data = b.subarray(4, 4+len);
+      if (cur && cur.addr + cur.len === addr){ cur.parts.push(data); cur.len += len; }
+      else { cur = {addr, len, parts:[data]}; segs.push(cur); }
+    } else if (type === 1) break;
+    else if (type === 2) base = (((b[4]<<8)|b[5]) << 4) >>> 0;
+    else if (type === 4) base = (((b[4]<<8)|b[5]) * 65536) >>> 0;
+  }
+  if (!segs.length) throw new Error('HEX: файл не містить даних');
+  return segs.map(s => {
+    const d = new Uint8Array(s.len); let p = 0;
+    for (const x of s.parts){ d.set(x, p); p += x.length; }
+    return {addr: s.addr, data: d};
+  }).sort((a, b) => a.addr - b.addr);
+}
+function parseFirmware(name, buf){
+  const u8 = new Uint8Array(buf);
+  const looksHex = /\.hex$/i.test(name) || (u8[0] === 0x3A && u8.length > 11 && /^:[0-9A-Fa-f]{10}/.test(String.fromCharCode(...u8.subarray(0, 11))));
+  if (looksHex) return {kind:'hex', segs: parseHex(new TextDecoder().decode(u8))};
+  if (u8.length < 1024) throw new Error('Файл замалий для прошивки');
+  return {kind:'bin', segs:[{addr:0x08000000, data:u8}]};
+}
+
+/* ---------------- розбір шрифту .mcm ---------------- */
+function parseMcm(text){
+  const lines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  if (lines[0] !== 'MAX7456') throw new Error('Це не файл шрифту MAX7456 (.mcm)');
+  const n = Math.floor((lines.length - 1) / 64);
+  if (n < 1) throw new Error('Шрифт порожній');
+  const chars = [];
+  for (let c = 0; c < n; c++){
+    const a = new Uint8Array(64);
+    for (let i = 0; i < 64; i++){
+      const l = lines[1 + c*64 + i];
+      if (!/^[01]{8}$/.test(l)) throw new Error('Шрифт пошкоджено (символ '+c+')');
+      a[i] = parseInt(l, 2);
+    }
+    chars.push(a);
+  }
+  return chars;
+}
+
+/* ---------------- розмітка флеш із DFU-дескриптора ---------------- */
+function parseLayout(name){
+  const m = /\/\s*0x([0-9a-fA-F]+)\s*\/(.+)$/.exec(name || '');
+  if (!m) return null;
+  let addr = parseInt(m[1], 16) >>> 0; const sectors = [];
+  for (const part of m[2].split(',')){
+    const p = /^\s*(\d+)\s*\*\s*(\d+)\s?([KMB]?)\s*([a-g])/.exec(part);
+    if (!p) continue;
+    let size = +p[2]; if (p[3] === 'K') size *= 1024; else if (p[3] === 'M') size *= 1048576;
+    const flags = p[4].charCodeAt(0) - 96;
+    for (let i = 0; i < +p[1]; i++){ sectors.push({start: addr, size, erasable: !!(flags & 2)}); addr = (addr + size) >>> 0; }
+  }
+  return sectors.length ? sectors : null;
+}
+function defaultH7Layout(){
+  const s = []; for (let i = 0; i < 16; i++) s.push({start: 0x08000000 + i*131072, size: 131072, erasable: true}); return s;
+}
+
+/* ---------------- STM32 DfuSe через WebUSB ---------------- */
+class Dfu {
+  constructor(dev){ this.dev = dev; }
+  async open(){
+    const d = this.dev;
+    if (!d.opened) await d.open();
+    if (d.configuration === null) await d.selectConfiguration(1);
+    let best = null;
+    for (const itf of d.configuration.interfaces) for (const alt of itf.alternates){
+      if (alt.interfaceClass === 0xFE && alt.interfaceSubclass === 1){
+        const c = {itf: itf.interfaceNumber, alt: alt.alternateSetting, name: alt.interfaceName || ''};
+        if (!best || (/internal flash/i.test(c.name) && !/internal flash/i.test(best.name))) best = c;
+      }
+    }
+    if (!best) throw new Error('DFU-інтерфейс не знайдено');
+    this.intf = best.itf;
+    await d.claimInterface(best.itf);
+    try { await d.selectAlternateInterface(best.itf, best.alt); } catch(e){ if (best.alt) throw e; }
+    this.layoutName = best.name;
+    this.layout = parseLayout(best.name);
+    this.xfer = (await this.readTransferSize()) || 1024;
+  }
+  async readTransferSize(){
+    try {
+      const req = {requestType:'standard', recipient:'device', request:6, value:0x0200, index:0};
+      const h = await this.dev.controlTransferIn(req, 9);
+      const total = h.data.getUint16(2, true);
+      const r = await this.dev.controlTransferIn(req, total);
+      const v = new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength);
+      for (let i = 0; i < v.length;){
+        const len = v[i]; if (!len) break;
+        if (v[i+1] === 0x21 && len >= 7) return v[i+5] | (v[i+6] << 8);
+        i += len;
+      }
+    } catch(e){}
+    return 0;
+  }
+  async out(req, value, data){
+    const r = await this.dev.controlTransferOut({requestType:'class', recipient:'interface', request:req, value, index:this.intf}, data);
+    if (r.status !== 'ok') throw new Error('USB OUT: ' + r.status);
+  }
+  async status(){
+    const r = await this.dev.controlTransferIn({requestType:'class', recipient:'interface', request:3, value:0, index:this.intf}, 6);
+    if (r.status !== 'ok') throw new Error('USB GETSTATUS: ' + r.status);
+    const b = new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength);
+    return {status: b[0], poll: b[1] | (b[2] << 8) | (b[3] << 16), state: b[4]};
+  }
+  async toIdle(){
+    for (let i = 0; i < 6; i++){
+      const s = await this.status();
+      if (s.state === 2) return;
+      if (s.state === 10) await this.out(4, 0); else await this.out(6, 0);
+    }
+    throw new Error('DFU не переходить у стан готовності');
+  }
+  async wait(){
+    for (let i = 0; i < 5000; i++){
+      const s = await this.status();
+      if (s.status !== 0) throw new Error('DFU помилка, код ' + s.status);
+      if (s.state === 4 || s.state === 3){ await sleep(Math.max(s.poll, 2)); continue; }
+      return s;
+    }
+    throw new Error('DFU: тайм-аут');
+  }
+  async cmd(bytes){ await this.out(1, 0, new Uint8Array(bytes)); await this.wait(); }
+  addrBytes(a){ return [a & 0xff, (a >>> 8) & 0xff, (a >>> 16) & 0xff, (a >>> 24) & 0xff]; }
+  setAddr(a){ return this.cmd([0x21, ...this.addrBytes(a)]); }
+  erase(a){ return this.cmd([0x41, ...this.addrBytes(a)]); }
+  async write(block, data){ await this.out(1, block, data); await this.wait(); }
+  async leave(a){
+    await this.setAddr(a);
+    try { await this.out(1, 0); await this.status(); } catch(e){ /* плата вже перезавантажується */ }
+    try { await this.dev.close(); } catch(e){}
+  }
+}
+
+async function dfuFlash(dfu, segs, fullErase){
+  await dfu.toIdle();
+  let sectors = dfu.layout;
+  if (!sectors){ log('Розмітку флеш не прочитано — беру STM32H743 (16 × 128 КБ)', 'err'); sectors = defaultH7Layout(); }
+  const flashStart = sectors[0].start, last = sectors[sectors.length-1], flashEnd = last.start + last.size;
+  for (const s of segs){
+    if (s.addr < flashStart || s.addr + s.data.length > flashEnd)
+      throw new Error('Прошивка не вміщається у флеш цієї плати (' + fmtSize(flashEnd - flashStart) + ')');
+  }
+  const toErase = sectors.filter(x => x.erasable && (fullErase ||
+    segs.some(s => s.addr < x.start + x.size && s.addr + s.data.length > x.start)));
+
+  const X = dfu.xfer, chunks = [];
+  for (const s of segs) for (let o = 0; o < s.data.length; o += X){
+    const c = s.data.subarray(o, Math.min(o + X, s.data.length));
+    if (c.every(b => b === 0xff)) continue;           // після стирання і так 0xFF
+    chunks.push({addr: s.addr + o, data: c});
+  }
+  const EW = 6;  // «вага» одного стирання сектора відносно запису блоку
+  const total = toErase.length * EW + chunks.length; let done = 0;
+
+  stage('2/4 Стирання (' + toErase.length + ' сект.)');
+  for (const sec of toErase){
+    await dfu.erase(sec.start);
+    done += EW; progress(done / total);
+  }
+
+  stage('3/4 Запис прошивки');
+  let base = -1, block = 2, t0 = Date.now(), bytes = 0;
+  for (const c of chunks){
+    if (base < 0 || c.addr !== base + (block - 2) * X || block > 0xfff0){
+      await dfu.setAddr(c.addr); base = c.addr; block = 2;
+    }
+    await dfu.write(block, c.data);
+    block++; bytes += c.data.length; done++;
+    if (done % 8 === 0 || done === total){
+      progress(done / total);
+      const sec = (Date.now() - t0) / 1000;
+      stage('3/4 Запис ' + fmtSize(bytes) + ' • ' + (bytes / 1024 / Math.max(sec, .1)).toFixed(0) + ' КБ/с');
+    }
+  }
+  log('Записано ' + fmtSize(bytes) + ' за ' + ((Date.now() - t0)/1000).toFixed(1) + ' с', 'ok');
+  await dfu.leave(flashStart);
+}
+
+/* ---------------- USB-порт FC (CDC) + MSP ---------------- */
+class Vcp {
+  constructor(dev){ this.dev = dev; this.buf = []; this.waiters = []; this.alive = false; }
+  async open(){
+    const d = this.dev;
+    if (!d.opened) await d.open();
+    if (d.configuration === null) await d.selectConfiguration(1);
+    let data = null, comm = null;
+    for (const itf of d.configuration.interfaces){
+      const a = itf.alternates[0];
+      if (a.interfaceClass === 0x0A) data = {itf, a};
+      if (a.interfaceClass === 0x02) comm = itf;
+    }
+    if (!data) throw new Error('Пристрій не схожий на USB-порт FC');
+    this.di = data.itf.interfaceNumber;
+    await d.claimInterface(this.di);
+    let ctl = this.di;
+    if (comm){ try { await d.claimInterface(comm.interfaceNumber); ctl = comm.interfaceNumber; } catch(e){} }
+    for (const ep of data.a.endpoints) if (ep.type === 'bulk'){
+      if (ep.direction === 'in') this.epIn = ep.endpointNumber; else this.epOut = ep.endpointNumber;
+    }
+    try {
+      await d.controlTransferOut({requestType:'class', recipient:'interface', request:0x20, value:0, index:ctl},
+        new Uint8Array([0x00, 0xC2, 0x01, 0x00, 0, 0, 8]));          // 115200 8N1
+      await d.controlTransferOut({requestType:'class', recipient:'interface', request:0x22, value:3, index:ctl}); // DTR+RTS
+    } catch(e){}
+    this.alive = true;
+    this.loop();
+  }
+  async loop(){
+    while (this.alive){
+      try {
+        const r = await this.dev.transferIn(this.epIn, 512);
+        if (r.data && r.data.byteLength){
+          const v = new Uint8Array(r.data.buffer, r.data.byteOffset, r.data.byteLength);
+          for (const b of v) this.buf.push(b);
+          this.wake();
+        }
+      } catch(e){ this.alive = false; this.wake(); }
+    }
+  }
+  wake(){ const w = this.waiters; this.waiters = []; w.forEach(f => f()); }
+  waitData(ms){
+    return new Promise(res => {
+      const f = () => { clearTimeout(t); res(true); };
+      const t = setTimeout(() => { this.waiters = this.waiters.filter(x => x !== f); res(false); }, Math.max(ms, 1));
+      this.waiters.push(f);
+    });
+  }
+  async send(bytes){ const r = await this.dev.transferOut(this.epOut, bytes); if (r.status !== 'ok') throw new Error('USB: ' + r.status); }
+  sendText(s){ return this.send(new TextEncoder().encode(s)); }
+  async readQuiet(maxMs, quietMs = 300){
+    const end = Date.now() + maxMs;
+    while (Date.now() < end){ if (!(await this.waitData(Math.min(quietMs, end - Date.now())))) { if (this.buf.length) break; } }
+    const s = new TextDecoder().decode(new Uint8Array(this.buf)); this.buf = []; return s;
+  }
+  frame(code, payload){
+    const len = payload.length, b = new Uint8Array(6 + len);
+    b.set([0x24, 0x4d, 0x3c, len, code]); b.set(payload, 5);
+    let ck = len ^ code; for (const x of payload) ck ^= x;
+    b[5 + len] = ck; return b;
+  }
+  take(code){
+    const b = this.buf;
+    let i = 0;
+    while (i + 5 < b.length){
+      if (b[i] === 0x24 && b[i+1] === 0x4d && (b[i+2] === 0x3e || b[i+2] === 0x21)){
+        const len = b[i+3], c = b[i+4];
+        if (i + 6 + len > b.length) return null;          // кадр ще не прийшов повністю
+        let ck = len ^ c; for (let k = 0; k < len; k++) ck ^= b[i+5+k];
+        const err = b[i+2] === 0x21, payload = b.slice(i+5, i+5+len), ok = ck === b[i+5+len];
+        this.buf = b.slice(i + 6 + len);
+        if (ok && c === code){ if (err) throw new Error('FC відхилив MSP ' + code); return new Uint8Array(payload); }
+        return this.take(code);
+      }
+      i++;
+    }
+    return null;
+  }
+  async msp(code, payload = [], timeout = 1000){
+    this.buf = [];
+    await this.send(this.frame(code, payload));
+    const end = Date.now() + timeout;
+    for (;;){
+      const f = this.take(code); if (f) return f;
+      if (!this.alive) throw new Error('FC відключився');
+      if (Date.now() >= end) throw new Error('MSP ' + code + ': немає відповіді');
+      await this.waitData(end - Date.now());
+    }
+  }
+  async close(){ this.alive = false; try { await this.dev.close(); } catch(e){} }
+}
+
+const ascii = a => String.fromCharCode(...a).replace(/[^\x20-\x7e]/g, '');
+async function identify(vcp){
+  try {
+    const v = await vcp.msp(2, [], 800), ver = await vcp.msp(3, [], 800);
+    let board = ''; try { board = ascii((await vcp.msp(4, [], 800)).slice(0, 4)); } catch(e){}
+    log('FC: ' + ascii(v.slice(0, 4)) + ' ' + ver[0] + '.' + ver[1] + '.' + ver[2] + (board ? ', плата ' + board : ''));
+  } catch(e){ log('FC не відповів на MSP — пробую CLI', 'err'); }
+}
+async function rebootToDfu(vcp){
+  await identify(vcp);
+  await vcp.sendText('#');
+  const t = await vcp.readQuiet(1500);
+  if (!/CLI|#/.test(t)) log('CLI не відповів, все одно надсилаю «dfu»', 'err');
+  await vcp.sendText('dfu\r\n');
+  await sleep(300);
+  await vcp.close();
+  log('Команду DFU надіслано, FC перезавантажується');
+}
+async function uploadFont(vcp, chars){
+  const t0 = Date.now();
+  for (let i = 0; i < chars.length; i++){
+    const p = new Uint8Array(66); p[0] = i & 0xff; p[1] = i >> 8; p.set(chars[i], 2);
+    let ok = false, lastErr;
+    for (let t = 0; t < 3 && !ok; t++){
+      try { await vcp.msp(87, p, 1500); ok = true; }
+      catch(e){ lastErr = e; if (!vcp.alive) throw e; }
+    }
+    if (!ok) throw new Error('Шрифт: символ ' + i + ' не записано (' + lastErr.message + ')');
+    if (i % 8 === 7 || i === chars.length - 1){
+      progress((i + 1) / chars.length);
+      stage('4/4 OSD-шрифт ' + (i + 1) + '/' + chars.length);
+    }
+  }
+  log('Шрифт записано: ' + chars.length + ' символів за ' + ((Date.now() - t0)/1000).toFixed(1) + ' с', 'ok');
+}
+
+/* ---------------- пошук пристроїв / дозволи ---------------- */
+let tapCancel = null;
+async function permitted(pred){ return (await navigator.usb.getDevices()).find(pred); }
+function askDevice(text, pred, filters){
+  return new Promise((resolve, reject) => {
+    let finished = false;
+    const finish = (fn, v) => { if (finished) return; finished = true; clearInterval(poll); $('#tapbox').style.display = 'none'; tapCancel = null; fn(v); };
+    $('#taptext').textContent = text;
+    $('#tapbox').style.display = 'block';
+    $('#tapbox').scrollIntoView({behavior:'smooth', block:'center'});
+    if (navigator.vibrate) navigator.vibrate([120, 80, 120]);
+    const poll = setInterval(async () => { const d = await permitted(pred); if (d) finish(resolve, d); }, 400);
+    $('#tap').onclick = async () => {
+      try { const d = await navigator.usb.requestDevice({filters}); if (pred(d)) finish(resolve, d); else log('Вибрано не той пристрій, спробуй ще', 'err'); }
+      catch(e){ log('Вибір пристрою скасовано'); }
+    };
+    tapCancel = () => finish(reject, new Error('Скасовано'));
+  });
+}
+$('#tapcancel').onclick = () => tapCancel && tapCancel();
+
+async function waitDevice(pred, ms, text, filters){
+  const end = Date.now() + ms;
+  while (Date.now() < end){ const d = await permitted(pred); if (d) return d; await sleep(300); }
+  return askDevice(text, pred, filters);
+}
+
+/* ---------------- головний сценарій ---------------- */
+let busy = false, wake = null;
+async function flash(startDev){
+  if (busy) return; busy = true; $('#go').disabled = true; progress(0);
+  const t0 = Date.now();
+  try { wake = await navigator.wakeLock?.request('screen'); } catch(e){}
+  try {
+    // 1. пристрій: спершу запит дозволу (поки є «жест» натискання)
+    let dev = startDev || await permitted(d => d.vendorId === VID);
+    if (!dev){
+      stage('1/4 Вибери FC у списку');
+      try { dev = await navigator.usb.requestDevice({filters:[{vendorId:VID}]}); }
+      catch(e){ throw new Error('FC не вибрано. Підключи плату через OTG і спробуй ще.'); }
+    }
+    const fw = await getDefaultFw();
+    if (!fw) throw new Error('Додай прошивку і вибери її основною');
+    const {segs} = parseFirmware(fw.name, fw.data);
+    const chars = S.get('fontOn', true) ? await getDefaultFontChars() : null;
+    log('— Нова плата. Прошивка: ' + fw.name);
+
+    if (!isDfu(dev)){
+      stage('1/4 Переведення FC у DFU');
+      const vcp = new Vcp(dev); await vcp.open();
+      await rebootToDfu(vcp);
+      stage('1/4 Очікую DFU…');
+      dev = await waitDevice(isDfu, 6000,
+        'FC перезавантажився в режим DFU. Натисни кнопку і вибери «STM32 BOOTLOADER» (та дозволь доступ у вікні Android).',
+        [{vendorId:VID, productId:PID_DFU}]);
+    } else log('Плата вже в DFU');
+
+    const dfu = new Dfu(dev); await dfu.open();
+    log('DFU: «' + (dfu.layoutName || '?') + '», блок ' + dfu.xfer + ' Б');
+    await dfuFlash(dfu, segs, S.get('fullErase', false));
+    log('Прошивку записано, FC перезапускається', 'ok');
+
+    if (chars){
+      progress(0); stage('4/4 Очікую запуск INAV…');
+      const d2 = await waitDevice(isVcp, 10000,
+        'Прошивку записано. Для завантаження OSD-шрифту натисни кнопку і вибери FC (STM32 Virtual COM Port).',
+        [{vendorId:VID}]);
+      await sleep(1500);
+      const vcp = new Vcp(d2); await vcp.open();
+      await identify(vcp);
+      await uploadFont(vcp, chars);
+      await vcp.close();
+    }
+    progress(1);
+    const n = S.get('count', 0) + 1; S.set('count', n); $('#count').textContent = n;
+    const sec = Math.round((Date.now() - t0) / 1000);
+    stage('Готово за ' + Math.floor(sec/60) + ' хв ' + (sec % 60) + ' с. Можна під\'єднувати наступну плату.');
+    log('ГОТОВО', 'ok');
+    $('#donetext').textContent = fw.name + (chars ? ' + OSD-шрифт' : '') + ' • ' + Math.floor(sec/60) + ' хв ' + (sec % 60) + ' с';
+    $('#done').style.display = 'grid';
+    if (navigator.vibrate) navigator.vibrate(400);
+  } catch(e){
+    log('Помилка: ' + (e && e.message || e), 'err');
+    stage('Зупинено: ' + (e && e.message || e));
+  } finally {
+    busy = false; $('#go').disabled = false;
+    try { await wake?.release(); } catch(e){} wake = null;
+  }
+}
+$('#doneok').onclick = () => { $('#done').style.display = 'none'; };
+$('#go').onclick = () => flash();
+
+/* ---------------- списки прошивок і шрифтів ---------------- */
+async function getDefaultFw(){
+  const id = S.get('defFw', null);
+  let fw = id != null ? await dbGet('fw', id) : null;
+  if (!fw){ const all = await dbAll('fw'); fw = all[0] || null; if (fw) S.set('defFw', fw.id); }
+  return fw;
+}
+let builtinFont = null;
+async function getDefaultFontChars(){
+  const id = S.get('defFont', 'builtin');
+  if (id !== 'builtin'){ const f = await dbGet('font', id); if (f) return parseMcm(f.text); }
+  if (!builtinFont){
+    const r = await fetch('default.mcm');
+    if (!r.ok) throw new Error('Вбудований шрифт недоступний');
+    builtinFont = parseMcm(await r.text());
+  }
+  return builtinFont;
+}
+
+async function renderFw(){
+  const list = await dbAll('fw'), ul = $('#fwlist'); ul.innerHTML = '';
+  let def = S.get('defFw', null);
+  if (!list.some(f => f.id === def)){ def = list[0] ? list[0].id : null; S.set('defFw', def); }
+  for (const f of list){
+    const li = document.createElement('li'); if (f.id === def) li.className = 'sel';
+    li.innerHTML = '<div class="radio"></div><div class="nm"><b></b><span></span></div><button class="del">Видалити</button>';
+    li.querySelector('b').textContent = f.name;
+    li.querySelector('span').textContent = f.kind.toUpperCase() + ' • ' + fmtSize(f.size) + ' • додано ' + new Date(f.added).toLocaleDateString('uk-UA');
+    li.onclick = () => { S.set('defFw', f.id); renderFw(); };
+    li.querySelector('.del').onclick = async ev => {
+      ev.stopPropagation();
+      if (!confirm('Видалити «' + f.name + '» зі списку? (Оригінальний файл на телефоні не зачіпається.)')) return;
+      await dbDel('fw', f.id); renderFw();
+    };
+    ul.appendChild(li);
+  }
+  if (!list.length) ul.innerHTML = '<li class="note">Поки порожньо — додай файл прошивки.</li>';
+  const d = list.find(f => f.id === def);
+  $('#defname').textContent = d ? d.name : '— не вибрано —';
+}
+async function renderFonts(){
+  const list = await dbAll('font'), ul = $('#fontlist'); ul.innerHTML = '';
+  let def = S.get('defFont', 'builtin');
+  if (def !== 'builtin' && !list.some(f => f.id === def)){ def = 'builtin'; S.set('defFont', def); }
+  const items = [{id:'builtin', name:'INAV default (вбудований)', builtin:true}, ...list];
+  for (const f of items){
+    const li = document.createElement('li'); if (f.id === def) li.className = 'sel';
+    li.innerHTML = '<div class="radio"></div><div class="nm"><b></b><span></span></div>' + (f.builtin ? '' : '<button class="del">Видалити</button>');
+    li.querySelector('b').textContent = f.name;
+    li.querySelector('span').textContent = f.builtin ? 'стандартний шрифт INAV, 512 символів' : (f.chars + ' символів');
+    li.onclick = () => { S.set('defFont', f.id); renderFonts(); };
+    if (!f.builtin) li.querySelector('.del').onclick = async ev => {
+      ev.stopPropagation();
+      if (!confirm('Видалити шрифт «' + f.name + '»?')) return;
+      await dbDel('font', f.id); renderFonts();
+    };
+    ul.appendChild(li);
+  }
+  const d = items.find(f => f.id === def);
+  $('#deffont').textContent = S.get('fontOn', true) ? d.name : 'не завантажувати';
+}
+
+$('#addfw').onclick = () => $('#fwfile').click();
+$('#fwfile').onchange = async e => {
+  for (const file of e.target.files){
+    try {
+      const buf = await file.arrayBuffer();               // копія вмісту, оригінал не змінюється
+      const p = parseFirmware(file.name, buf);
+      const bytes = p.segs.reduce((a, s) => a + s.data.length, 0);
+      const id = await dbAdd('fw', {name: file.name.replace(/\.(hex|bin)$/i, ''), kind: p.kind, size: bytes, data: buf, added: Date.now()});
+      if (S.get('defFw', null) == null) S.set('defFw', id);
+      log('Додано прошивку: ' + file.name + ' (' + fmtSize(bytes) + ')', 'ok');
+    } catch(err){ alert('«' + file.name + '»: ' + err.message); log(file.name + ': ' + err.message, 'err'); }
+  }
+  e.target.value = ''; renderFw();
+};
+$('#addfont').onclick = () => $('#fontfile').click();
+$('#fontfile').onchange = async e => {
+  for (const file of e.target.files){
+    try {
+      const text = await file.text(), chars = parseMcm(text);
+      await dbAdd('font', {name: file.name.replace(/\.mcm$/i, ''), text, chars: chars.length, added: Date.now()});
+      log('Додано шрифт: ' + file.name, 'ok');
+    } catch(err){ alert('«' + file.name + '»: ' + err.message); }
+  }
+  e.target.value = ''; renderFonts();
+};
+
+/* ---------------- перемикачі ---------------- */
+function bindOpt(el, key, def, after){
+  el.checked = S.get(key, def);
+  el.onchange = () => { S.set(key, el.checked); after && after(); };
+}
+bindOpt($('#optfont'), 'fontOn', true, renderFonts);
+bindOpt($('#opterase'), 'fullErase', false);
+bindOpt($('#optauto'), 'auto', false);
+$('#resetcount').onclick = () => { if (confirm('Скинути лічильник?')){ S.set('count', 0); $('#count').textContent = 0; } };
+
+/* ---------------- старт ---------------- */
+(async () => {
+  $('#count').textContent = S.get('count', 0);
+  if (!('usb' in navigator)){ $('#nousb').style.display = 'block'; $('#go').disabled = true; }
+  else navigator.usb.addEventListener('connect', e => {
+    if (!busy && S.get('auto', false) && e.device.vendorId === VID){ log('Підключено плату — автостарт'); flash(e.device); }
+  });
+  try { await dbOpen(); } catch(e){ log('Сховище недоступне: ' + e.message, 'err'); }
+  try { await navigator.storage?.persist?.(); } catch(e){}
+  await renderFw(); await renderFonts();
+  if ('serviceWorker' in navigator && location.protocol !== 'file:')
+    navigator.serviceWorker.register('sw.js').catch(e => log('Офлайн-режим не ввімкнено: ' + e.message, 'err'));
+})();
+</script>
+</body>
+</html>
