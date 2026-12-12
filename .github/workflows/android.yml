@@ -1,0 +1,53 @@
+name: Android APK
+on:
+  push:
+    branches: [main]
+    paths: ['android-src.tar.xz', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack sources
+        run: |
+          mkdir -p android && tar -xJf android-src.tar.xz -C android
+          curl -fsSL -o android/app/src/main/assets/default.mcm https://raw.githubusercontent.com/iNavFlight/inav-configurator/master/resources/osd/analogue/default.mcm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Signing key cache
+        uses: actions/cache@v4
+        with:
+          path: signing-key.jks
+          key: inav-agent-signing-key-v1
+      - name: Signing key
+        env:
+          KS: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > android/release.jks
+          else
+            [ -f signing-key.jks ] || keytool -genkeypair -keystore signing-key.jks -storetype PKCS12 -alias inavagent -storepass inavagent -keypass inavagent -keyalg EC -groupname secp256r1 -validity 20000 -dname "CN=INAV Agent"
+            cp signing-key.jks android/release.jks
+          fi
+      - name: Build
+        working-directory: android
+        run: gradle assembleRelease --no-daemon --stacktrace
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk INAV-Agent.apk
+          gh release delete latest -y --cleanup-tag || true
+          gh release create latest INAV-Agent.apk --title "INAV Agent + ELRS (Android)" --notes "Автоматична збірка ${GITHUB_SHA::7}, №${GITHUB_RUN_NUMBER}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: INAV-Agent-apk
+          path: INAV-Agent.apk
